@@ -11,7 +11,8 @@
   "scripts": {
     "build": "tsc && node build.mjs",
     "test": "node --test test/*.test.mjs",
-    "fixture": "node dist/cli.js fixture"
+    "fixture": "node dist/cli.js fixture",
+    "fixture:migration": "node dist/cli.js fixture migration"
   },
   "dependencies": {
     "@hono/node-server": "^2.1.13",

@@ -24,6 +24,21 @@ receipt · review · 100% · Tax label · needs human
 
 The fixture runs offline after installation. No model or GitHub credentials are needed. A missing amount and a free item both appear as zero. The pricing task asks whether checkout should stop. The receipt task asks for copy review. The cart task needs no answer.
 
+## Try the migration fixture
+
+```sh
+npm run fixture:migration
+```
+
+Expect:
+
+```text
+expand · working · 70% · Dual-read window
+backfill · blocked · 40% · Stale checkpoint · needs human
+```
+
+The backfill task asks whether release should wait until the checkpoint includes a late write. The expand task needs no answer.
+
 ## Local tasks
 
 Start in the built Baton clone. Replace the cd argument with the main checkout of a trusted repository you own, with a commit on HEAD. Use a standard .git directory and reserve .baton for local state.

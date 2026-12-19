@@ -45,3 +45,36 @@ export const tasks: Task[] = [
 ];
 export const fixture = () =>
   tasks.map((t) => row(parse(encode(t), t.id), Date.parse(updated)));
+
+export const migrationTasks: Task[] = [
+  {
+    id: "expand",
+    state: "working",
+    progress: 70,
+    milestone: "Dual-read window",
+    updated,
+    needs_human: false,
+    goal: "Keep legacy readers working while the new column is filled.",
+    decision: "Add the new column and leave the legacy column in place.",
+    rejected: "Drop the legacy column in the same deploy.",
+    progressText: "Readers can still see the legacy column.",
+    next: "Wait for the backfill checkpoint before removing anything.",
+  },
+  {
+    id: "backfill",
+    state: "blocked",
+    progress: 40,
+    milestone: "Stale checkpoint",
+    updated,
+    needs_human: true,
+    goal: "Finish the backfill without skipping a late legacy write.",
+    decision: "Refresh the checkpoint after the last legacy write.",
+    rejected: "Resume from the checkpoint saved before the rolling deploy.",
+    progressText:
+      "The saved checkpoint stops at row 2. A writer appended row 3 after that save.",
+    next: "Should the release wait until the checkpoint includes the late write?",
+  },
+];
+
+export const migrationFixture = () =>
+  migrationTasks.map((t) => row(parse(encode(t), t.id), Date.parse(updated)));

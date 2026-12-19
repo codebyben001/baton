@@ -17,4 +17,7 @@ jobs:
       - run: npm run build
       - run: npm test
       - run: npm run fixture
+      - run: npm run fixture:migration
       - run: '! grep -F "/events" dist/demo/assets/*.js'
+
+      - run: node scripts/privacy-check.mjs

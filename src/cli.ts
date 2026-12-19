@@ -1,13 +1,17 @@
 #!/usr/bin/env node
 import { Board } from "./store.js";
 import { inbox, line } from "./protocol.js";
-import { fixture } from "./fixture.js";
+import { fixture, migrationFixture } from "./fixture.js";
 import { run } from "./run.js";
 import { serveBoard } from "./server.js";
 async function main() {
   const [cmd, ...args] = process.argv.slice(2);
   if (cmd === "fixture" && !args.length) {
     for (const r of fixture()) console.log(line(r));
+    return;
+  }
+  if (cmd === "fixture" && args.length === 1 && args[0] === "migration") {
+    for (const r of migrationFixture()) console.log(line(r));
     return;
   }
   if (cmd === "init" && !args.length) {
