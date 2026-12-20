@@ -2,7 +2,7 @@
 
 ## In the release path
 
-This tool has one job on the [release path](https://codebyben.dev/path): Show the task waiting on a person. Baton is a triage check. Before it: runcard stops the stale checkpoint. After it: Foundry stops when review rejects required text. The samples are scripted. No live model was scored. The combined command is `node catalog/release-path.mjs` in the codebyben.dev repository.
+This tool has one job on the [release path](https://codebyben.dev/path): Show the task waiting on a person. The local dashboard has no authentication. Keep it on loopback. Baton is a triage check. Before it: runcard stops the stale checkpoint. After it: Foundry stops when review rejects required text. The samples are scripted. No live model was scored. The combined command is `node catalog/release-path.mjs` in the codebyben.dev repository.
 
 Find the coding task waiting on a decision. Read the goal, the rejected alternative and the last observation before answering. Each task has a Git worktree and a small checkpoint that survives context resets.
 
