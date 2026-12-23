@@ -25,7 +25,7 @@ A person may supply selected notes. `examples/handoff.json` is a small static ex
 
 Expand is working. Backfill is blocked on a person. The invented migration stays BLOCK because its checkpoint is stale. Answering the question does not restart a worker. The samples are invented and scripted. No live model was scored. A person decides production. Passing checks grant no release authority.
 
-Skills deliver instructions and bundled static resources. They do not install a CLI, provision a Worker or run a checkout. Public marketplace commands that name `codebyben001/codebyben.dev` still install v1 until a separately approved release. Do not treat v2 as already live. The new skill never starts this repository, uploads the user’s work here or requires its checkout.
+Skills deliver instructions and bundled static resources. They do not install a CLI, provision a Worker or run a checkout. New installs use CodeByBen 2.0.0. Start a fresh session and check that one CodeByBen skill is enabled. If you see an older copy, save your edits before disabling it. The new skill never starts this repository, uploads the user’s work here or requires its checkout.
 
 Keep reachable:
 
