@@ -1,12 +1,42 @@
 # Baton
 
-## In the release path
+The active product is one skill from [codebyben001/codebyben.dev](https://github.com/codebyben001/codebyben.dev). For a new task, install from the [site install page](https://codebyben.dev/plugin) and use Resume: “What needs my decision?”
 
-This tool has one job on the [release path](https://codebyben.dev/path): Show the task waiting on a person. The local dashboard has no authentication. Keep it on loopback. Baton is a triage check. Before it: runcard stops the stale checkpoint. After it: Foundry stops when review rejects required text. The samples are scripted. No live model was scored. The combined command is `node catalog/release-path.mjs` in the codebyben.dev repository.
+A person may supply selected notes. `examples/handoff.json` is a small static example of the task list Resume consumes. It is input to Resume, not a saved result envelope. Reading it identifies the waiting task. A dashboard, startup command, checkout and listening port are not required.
 
-Find the coding task waiting on a decision. Read the goal, the rejected alternative and the last observation before answering. Each task has a Git worktree and a small checkpoint that survives context resets.
+```json
+{
+  "tasks": [
+    {
+      "id": "expand",
+      "state": "working",
+      "reason": "Dual-read window",
+      "next": "Wait for the backfill checkpoint before removing anything."
+    },
+    {
+      "id": "backfill",
+      "state": "blocked",
+      "reason": "Stale checkpoint",
+      "next": "Should the release wait until the checkpoint includes the late write?"
+    }
+  ]
+}
+```
 
-## Try the checkout fixture
+Expand is working. Backfill is blocked on a person. The invented migration stays BLOCK because its checkpoint is stale. Answering the question does not restart a worker. The samples are invented and scripted. No live model was scored. A person decides production. Passing checks grant no release authority.
+
+Skills deliver instructions and bundled static resources. They do not install a CLI, provision a Worker or run a checkout. Public marketplace commands that name `codebyben001/codebyben.dev` still install v1 until a separately approved release. Do not treat v2 as already live. The new skill never starts this repository, uploads the user’s work here or requires its checkout.
+
+Keep reachable:
+
+- https://codebyben.dev/plugin
+- https://codebyben.dev/baton
+- https://codebyben.dev/docs/baton
+- https://codebyben.dev/agents/baton
+
+Source: https://github.com/codebyben001/baton
+
+## Reproduce the example
 
 Use Node.js >=22.14, npm and Git on macOS or Linux. The checkout and migration fixtures passed on Node 22.24.0.
 
@@ -28,8 +58,6 @@ receipt · review · 100% · Tax label · needs human
 
 The fixture runs offline after installation. No model or GitHub credentials are needed. A missing amount and a free item both appear as zero. The pricing task asks whether checkout should stop. The receipt task asks for copy review. The cart task needs no answer.
 
-## Try the migration fixture
-
 ```sh
 npm run fixture:migration
 ```
@@ -41,9 +69,11 @@ expand · working · 70% · Dual-read window
 backfill · blocked · 40% · Stale checkpoint · needs human
 ```
 
-The backfill task asks whether release should wait until the checkpoint includes a late write. The expand task needs no answer.
+The backfill task asks whether release should wait until the checkpoint includes a late write. The expand task needs no answer. The combined command for the invented sample is `node catalog/release-path.mjs` in the codebyben.dev repository.
 
-## Local tasks
+## Existing integrations
+
+This repository remains the local reference for existing board users. `src/protocol.ts`, `src/store.ts` and `src/server.ts` stay in the checkout. For deliberate legacy operation the dashboard binds `127.0.0.1` and keeps the current host and origin guards. It has no authentication. Keep it on loopback.
 
 Start in the built Baton clone. Replace the cd argument with the main checkout of a trusted repository you own, with a commit on HEAD. Use a standard .git directory and reserve .baton for local state.
 

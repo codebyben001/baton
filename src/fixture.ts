@@ -78,3 +78,12 @@ export const migrationTasks: Task[] = [
 
 export const migrationFixture = () =>
   migrationTasks.map((t) => row(parse(encode(t), t.id), Date.parse(updated)));
+
+export const migrationHandoff = () => ({
+  tasks: migrationTasks.map((t) => ({
+    id: t.id,
+    state: t.state,
+    reason: t.milestone,
+    next: t.next,
+  })),
+});

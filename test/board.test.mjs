@@ -3,12 +3,22 @@ import assert from "node:assert/strict";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
+import { EventEmitter } from "node:events";
 import { execFileSync, spawn } from "node:child_process";
 import { Board } from "../dist/store.js";
 import { encode, parse, row, inbox, snapshot } from "../dist/protocol.js";
-import { tasks, fixture } from "../dist/fixture.js";
+import {
+  tasks,
+  fixture,
+  migrationTasks,
+  migrationFixture,
+  migrationHandoff,
+} from "../dist/fixture.js";
 import { run } from "../dist/run.js";
+import { localApp } from "../dist/server.js";
 const [cart, pricing] = tasks;
+const host = "127.0.0.1:4178";
+const handoffPath = path.join(process.cwd(), "examples/handoff.json");
 function setup(t) {
   const root = fs.realpathSync(
     fs.mkdtempSync(path.join(os.tmpdir(), "baton-")),
@@ -134,4 +144,61 @@ test("refuse excess capacity and mismatched branch metadata", (t) => {
       );
       assert.throws(() => board.task("pricing"));
     });
+});
+test("static handoff matches migration fixture without a listener", () => {
+  const example = JSON.parse(fs.readFileSync(handoffPath, "utf8"));
+  assert.deepEqual(example, migrationHandoff());
+  assert.deepEqual(Object.keys(example), ["tasks"]);
+  for (const task of example.tasks) {
+    assert.deepEqual(Object.keys(task), ["id", "state", "reason", "next"]);
+    const source = migrationTasks.find((t) => t.id === task.id);
+    assert.equal(task.reason, source.milestone);
+    assert.notEqual(task.reason, source.progressText);
+    assert.equal(task.next, source.next);
+  }
+  const rows = migrationFixture();
+  const expand = rows.find((r) => r.id === "expand");
+  const backfill = rows.find((r) => r.id === "backfill");
+  assert.equal(expand.state, "working");
+  assert.equal(expand.needs_human, false);
+  assert.equal(backfill.state, "blocked");
+  assert.equal(backfill.needs_human, true);
+  assert.equal(example.tasks[0].state, "working");
+  assert.equal(example.tasks[1].state, "blocked");
+  assert.equal(example.tasks[1].reason, "Stale checkpoint");
+  const encoded = JSON.stringify(example);
+  assert.equal(encoded.includes("http"), false);
+  assert.equal(encoded.includes("4178"), false);
+});
+test("answering a question never restarts a worker", (t) => {
+  const { board, dir, update } = setup(t);
+  update(pricing);
+  const [q] = inbox(board.list());
+  assert.equal(board.answer(q.id, q.key, "Stop"), "Answer recorded");
+  const after = board.task("pricing");
+  assert.equal(after.state, "blocked");
+  assert.equal(after.needs_human, true);
+  assert.equal(after.answer, "Stop");
+  assert.equal(fs.existsSync(path.join(dir, "running.lock")), false);
+});
+test("loopback host and origin guards refuse in process", async (t) => {
+  const { board, update } = setup(t);
+  update(pricing);
+  const app = localApp(board, new EventEmitter());
+  const allowed = await app.request("http://" + host + "/", {
+    headers: { host },
+  });
+  assert.equal(allowed.status, 200);
+  const badHost = await app.request("http://" + host + "/", {
+    headers: { host: "example.com" },
+  });
+  assert.equal(badHost.status, 403);
+  const badOrigin = await app.request("http://" + host + "/", {
+    headers: { host, origin: "http://evil.example" },
+  });
+  assert.equal(badOrigin.status, 403);
+  const loopbackName = await app.request("http://" + host + "/", {
+    headers: { host: "localhost:4178" },
+  });
+  assert.equal(loopbackName.status, 403);
 });
