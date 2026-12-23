@@ -1,0 +1,16 @@
+{
+  "tasks": [
+    {
+      "id": "expand",
+      "state": "working",
+      "reason": "Dual-read window",
+      "next": "Wait for the backfill checkpoint before removing anything."
+    },
+    {
+      "id": "backfill",
+      "state": "blocked",
+      "reason": "Stale checkpoint",
+      "next": "Should the release wait until the checkpoint includes the late write?"
+    }
+  ]
+}
