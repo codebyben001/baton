@@ -1,6 +1,6 @@
 import { spawn } from "node:child_process";
 import path from "node:path";
-import { Board, lock, read } from "./store.js";
+import { Board, lock, read, taskLock } from "./store.js";
 export function invocation(workspace: string) {
   return {
     cwd: path.dirname(workspace),
@@ -27,7 +27,7 @@ export async function run(
   if (t.state === "done" || (t.needs_human && !t.answer))
     throw Error("Task is finished or awaiting a decision");
   read(path.join(workspace, "AGENTS.md"));
-  const unlock = lock(path.join(workspace, "running.lock"));
+  const unlock = taskLock(workspace, id, "running.lock");
   let release: (() => void) | undefined;
   try {
     for (let i = 0; i < 4; i++) {
