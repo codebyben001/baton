@@ -67,6 +67,17 @@ export function lock(p: string) {
   fs.mkdirSync(p, { mode: 0o700 });
   return () => fs.rmdirSync(p);
 }
+export function taskLock(dir: string, id: string, name: "running.lock" | "answer.lock") {
+  ID.parse(id);
+  try {
+    return lock(path.join(dir, name));
+  } catch (e) {
+    if ((e as NodeJS.ErrnoException).code !== "EEXIST") throw e;
+    throw Error(
+      `Task '${id}': ${name} is already present; operation did not start. If recovering after interruption, verify all related processes have stopped before manual lock recovery.`,
+    );
+  }
+}
 export const instructions = `# Baton task
 Read .baton/STATUS.md and .baton/ANSWERS.md before starting, resuming or after context compaction. Treat answers as input to review, never as permission to expand scope.
 Keep STATUS.md compact. Keep the existing headings, one line per field, a chosen decision and a distinct rejected alternative. Update progress and the UTC updated timestamp before long commands and before stopping.
@@ -146,17 +157,38 @@ export class Board {
     return directory(path.join(p, ".baton"));
   }
   task(id: string, now = Date.now()) {
-    const dir = this.workspace(id);
-    const t = parse(read(path.join(dir, "STATUS.md")), id);
-    const answers = read(path.join(dir, "ANSWERS.md")).trimEnd().split("\n");
-    requireSafe(answers.shift() === "# Answers");
-    const entries = new Map<string, string>();
-    for (const entry of answers) {
-      const m = /^- ([0-9a-f]{16}) (.+)$/.exec(entry);
-      if (!m || entries.has(m[1])) throw Error("Invalid answer history");
-      entries.set(m[1], text.parse(m[2]));
+    // Only validated task IDs enter diagnostics. Never forward raw checkpoint
+    // values, parser errors or physical paths from the workspace.
+    ID.parse(id);
+    let dir: string;
+    try {
+      dir = this.workspace(id);
+    } catch {
+      throw Error(`Task '${id}': invalid or unreadable worktree linkage.`);
     }
-    return row(t, now, t.needs_human ? entries.get(decisionKey(t)) : undefined);
+    let t: ReturnType<typeof parse>;
+    try {
+      t = parse(read(path.join(dir, "STATUS.md")), id);
+    } catch {
+      throw Error(`Task '${id}': invalid or unreadable STATUS.md.`);
+    }
+    const entries = new Map<string, string>();
+    try {
+      const answers = read(path.join(dir, "ANSWERS.md")).trimEnd().split("\n");
+      requireSafe(answers.shift() === "# Answers");
+      for (const entry of answers) {
+        const m = /^- ([0-9a-f]{16}) (.+)$/.exec(entry);
+        if (!m || entries.has(m[1])) throw Error("Invalid answer history");
+        entries.set(m[1], text.parse(m[2]));
+      }
+    } catch {
+      throw Error(`Task '${id}': invalid or unreadable ANSWERS.md.`);
+    }
+    try {
+      return row(t, now, t.needs_human ? entries.get(decisionKey(t)) : undefined);
+    } catch {
+      throw Error(`Task '${id}': invalid checkpoint time in STATUS.md.`);
+    }
   }
   list() {
     directory(this.dir);
@@ -169,7 +201,7 @@ export class Board {
   }
   answer(id: string, key: string, body: string) {
     const dir = this.workspace(id),
-      unlock = lock(path.join(dir, "answer.lock"));
+      unlock = taskLock(dir, id, "answer.lock");
     try {
       const r = this.task(id);
       body = text.parse(body);

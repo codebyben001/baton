@@ -4,7 +4,8 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { EventEmitter } from "node:events";
-import { execFileSync, spawn } from "node:child_process";
+import { fileURLToPath } from "node:url";
+import { execFileSync, spawn, spawnSync } from "node:child_process";
 import { Board } from "../dist/store.js";
 import { encode, parse, row, inbox, snapshot } from "../dist/protocol.js";
 import {
@@ -170,6 +171,53 @@ test("static handoff matches migration fixture without a listener", () => {
   assert.equal(encoded.includes("http"), false);
   assert.equal(encoded.includes("4178"), false);
 });
+test("interrupted task evidence identifies repair target without claiming an empty inbox", (t) => {
+  const { root, board, dir, update } = setup(t);
+  board.spawn("receipt", "Review fictional receipt");
+  const receiptDir = board.workspace("receipt");
+  fs.writeFileSync(path.join(receiptDir, "STATUS.md"), encode(tasks[2]));
+  update(pricing);
+  const cli = new URL("../dist/cli.js", import.meta.url);
+  const call = (action) => spawnSync(process.execPath, [fileURLToPath(cli), action], {
+    cwd: root, encoding: "utf8",
+  });
+  const statusPath = path.join(dir, "STATUS.md");
+  const answersPath = path.join(dir, "ANSWERS.md");
+  const previousStatus = fs.readFileSync(statusPath);
+  const previousAnswers = fs.readFileSync(answersPath);
+  for (const [file, invalid, name, previous] of [
+    [statusPath, "interrupted checkpoint\n", "STATUS.md", previousStatus],
+    [statusPath, encode({ ...pricing, updated: new Date(Date.now() + 120000).toISOString() }), "STATUS.md", previousStatus],
+    [answersPath, "interrupted answers\n", "ANSWERS.md", previousAnswers],
+  ]) {
+    fs.writeFileSync(file, invalid);
+    for (const action of ["status", "inbox", "dashboard"]) {
+      const failed = call(action);
+      assert.equal(failed.status, 1);
+      assert.equal(failed.stdout, "");
+      assert.match(failed.stderr, /Task 'pricing'/);
+      assert.ok(failed.stderr.includes(name));
+      assert.ok(!failed.stderr.includes(invalid.trim()));
+      assert.ok(!failed.stderr.includes(root));
+    }
+    fs.writeFileSync(file, previous);
+    const recovered = call("inbox");
+    assert.equal(recovered.status, 0, recovered.stderr);
+    assert.match(recovered.stdout, /^pricing /m);
+    assert.match(recovered.stdout, /^receipt /m);
+  }
+  const metadata = path.join(root, ".git", "worktrees", "pricing", "HEAD");
+  const previousMetadata = fs.readFileSync(metadata);
+  try {
+    fs.writeFileSync(metadata, "ref: refs/heads/fictional-wrong\n");
+    const failed = call("status");
+    assert.equal(failed.status, 1);
+    assert.equal(failed.stdout, "");
+    assert.match(failed.stderr, /Task 'pricing': invalid or unreadable worktree linkage/);
+    assert.ok(!failed.stderr.includes(root));
+  } finally { fs.writeFileSync(metadata, previousMetadata); }
+  assert.equal(call("status").status, 0);
+});
 test("answering a question never restarts a worker", (t) => {
   const { board, dir, update } = setup(t);
   update(pricing);
@@ -201,4 +249,76 @@ test("loopback host and origin guards refuse in process", async (t) => {
     headers: { host: "localhost:4178" },
   });
   assert.equal(loopbackName.status, 403);
+});
+
+test("valid pending question with an existing answer lock identifies recovery", (t) => {
+  const { root, board, dir, update } = setup(t);
+  update(pricing);
+  const cli = fileURLToPath(new URL("../dist/cli.js", import.meta.url));
+  const call = (...args) => spawnSync(process.execPath, [cli, ...args], {
+    cwd: root, encoding: "utf8",
+  });
+  const [q] = inbox(board.list());
+  const statusPath = path.join(dir, "STATUS.md");
+  const answersPath = path.join(dir, "ANSWERS.md");
+  const statusBefore = fs.readFileSync(statusPath);
+  const answersBefore = fs.readFileSync(answersPath);
+  const answerLock = path.join(dir, "answer.lock");
+  fs.mkdirSync(answerLock);
+  const failedAnswer = call("answer", q.id, q.key, "Stop");
+  assert.equal(failedAnswer.status, 1);
+  assert.equal(failedAnswer.stdout, "");
+  assert.match(failedAnswer.stderr, /Task 'pricing': answer\.lock is already present/);
+  assert.match(failedAnswer.stderr, /operation did not start/);
+  assert.match(failedAnswer.stderr, /verify all related processes have stopped/i);
+  assert.ok(!failedAnswer.stderr.includes(root));
+  assert.deepEqual(fs.readFileSync(statusPath), statusBefore);
+  assert.deepEqual(fs.readFileSync(answersPath), answersBefore);
+  assert.ok(fs.statSync(answerLock).isDirectory());
+  assert.equal(call("inbox").stdout.trim(), q.id + " " + q.key + " " + q.next);
+  assert.equal(board.task(q.id).answer, undefined);
+  // Only test-created synthetic lock is removed to reproduce manual recovery.
+  fs.rmdirSync(answerLock);
+  assert.equal(call("answer", q.id, q.key, "Stop").stdout.trim(), "Answer recorded");
+  assert.equal(board.task(q.id).answer, "Stop");
+});
+
+test("valid answered checkpoint with an existing running lock identifies recovery", (t) => {
+  const { root, board, dir, update } = setup(t);
+  update(pricing);
+  const [q] = inbox(board.list());
+  board.answer(q.id, q.key, "Stop");
+  const statusPath = path.join(dir, "STATUS.md");
+  const answersPath = path.join(dir, "ANSWERS.md");
+  const statusBefore = fs.readFileSync(statusPath);
+  const cli = fileURLToPath(new URL("../dist/cli.js", import.meta.url));
+  // Even if the lock check regresses, never launch a real model process.
+  const bin = path.join(root, "fixture-bin");
+  fs.mkdirSync(bin);
+  const marker = path.join(path.dirname(dir), ".fictional-launch-marker");
+  fs.writeFileSync(path.join(bin, "codex"), "#!/bin/sh\nprintf launched > .fictional-launch-marker\nexit 1\n", { mode: 0o700 });
+  const call = (...args) => spawnSync(process.execPath, [cli, ...args], {
+    cwd: root, encoding: "utf8",
+    env: { ...process.env, PATH: bin + path.delimiter + process.env.PATH },
+  });
+  const answered = board.task(q.id);
+  const answeredBefore = fs.readFileSync(answersPath);
+  const runningLock = path.join(dir, "running.lock");
+  fs.mkdirSync(runningLock);
+  const failedRun = call("run", q.id, "--codex");
+  assert.equal(failedRun.status, 1);
+  assert.equal(failedRun.stdout, "");
+  assert.match(failedRun.stderr, /Task 'pricing': running\.lock is already present/);
+  assert.match(failedRun.stderr, /operation did not start/);
+  assert.match(failedRun.stderr, /verify all related processes have stopped/i);
+  assert.ok(!failedRun.stderr.includes(root));
+  assert.deepEqual(fs.readFileSync(statusPath), statusBefore);
+  assert.deepEqual(fs.readFileSync(answersPath), answeredBefore);
+  assert.ok(fs.statSync(runningLock).isDirectory());
+  assert.equal(call("inbox").stdout.trim(), "Inbox empty");
+  assert.match(call("status").stdout, /pricing · blocked · 45% · Missing prices · answered/);
+  assert.deepEqual(board.task(q.id), answered);
+  assert.equal(fs.existsSync(marker), false);
+  assert.deepEqual(fs.readdirSync(board.dir).filter((entry) => entry.startsWith("slot-")), []);
+  assert.match(snapshot(board.dashboard()), /Answer: Stop/);
 });

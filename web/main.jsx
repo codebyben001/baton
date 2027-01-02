@@ -65,7 +65,7 @@ function App() {
           All tasks
         </button>
         <button aria-pressed={filter} onClick={() => setFilter(true)}>
-          Inbox ({queue.length})
+          {rows ? `Inbox (${queue.length})` : "Inbox"}
         </button>
         {demo && (
           <button
@@ -82,7 +82,9 @@ function App() {
         )}
       </section>
       <div role="status">
-        {notice || (!rows ? "Waiting for valid checkpoints…" : "")}
+        {notice || (!rows
+          ? "Waiting for valid checkpoints… If this persists, run baton status in the terminal."
+          : "")}
       </div>
       <div class="grid">
         <section aria-label="Task list">
